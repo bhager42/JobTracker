@@ -6,6 +6,16 @@ No release so far needs a manual upgrade step. Database migrations run automatic
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-09
+
+### Changed
+- Backend dependencies: FastAPI 0.166.0, uvicorn 0.56.0, SQLAlchemy 2.1.10, and pydantic-settings 2.16.4.
+- Frontend dependencies: radix-ui 1.8.4, TanStack Query 5.108.7, TanStack Router 1.171.0, react-hook-form 7.93.0, `@hookform/resolvers` 7.0.12, lucide-react 1.89.0, recharts 3.11.2, and the Geist fonts 5.3.1. Build, test and lint tools: Vite 8.4.2, Vitest 5.1.2, Playwright 1.65.2, oxlint 1.97.0, Prettier 3.10.2, and the shadcn CLI 4.24.1.
+- The GitHub Actions used by CI are updated.
+
+### Security
+- Development tools no longer pull in versions of cross-spawn and minimatch with published advisories. The app and the image were not affected.
+
 ## [1.0.3] - 2026-11-24
 
 ### Changed
@@ -146,7 +156,8 @@ The first release: a self-hosted job application tracker for one user, shipped a
 - Optional password sign-in, with security hardening: Host and Origin checks, no CORS, and a non-root container with a read-only root filesystem.
 - A TrueNAS SCALE 25.10 install guide and app template.
 
-[Unreleased]: https://github.com/bhager42/JobTracker/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/bhager42/JobTracker/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/bhager42/JobTracker/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bhager42/JobTracker/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/bhager42/JobTracker/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/bhager42/JobTracker/compare/v1.0.0...v1.0.1
