@@ -811,7 +811,10 @@ export interface components {
        * @default false
        */
       dry_run?: boolean
-      /** File */
+      /**
+       * File
+       * Format: binary
+       */
       file: string
       /**
        * Mapping
@@ -821,19 +824,28 @@ export interface components {
     }
     /** Body_import_export_api_import_post */
     Body_import_export_api_import_post: {
-      /** File */
+      /**
+       * File
+       * Format: binary
+       */
       file: string
     }
     /** Body_preview_csv_api_import_csv_preview_post */
     Body_preview_csv_api_import_csv_preview_post: {
-      /** File */
+      /**
+       * File
+       * Format: binary
+       */
       file: string
     }
     /** Body_upload_document_api_documents_post */
     Body_upload_document_api_documents_post: {
       /** Display Name */
       display_name?: string | null
-      /** File */
+      /**
+       * File
+       * Format: binary
+       */
       file: string
       kind: components['schemas']['DocumentKind']
     }
