@@ -66,6 +66,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The backend's pytest checks openapi.json; this checks the TypeScript generated from it,
+      # which also catches toolchain updates that break openapi-typescript.
+      - name: Check generated API types are current
+        run: |
+          pnpm gen:api:types
+          git diff --exit-code -- src/api || {
+            echo "::error::src/api/schema.gen.ts is stale. Run \`pnpm gen:api\` in frontend/"
+            exit 1
+          }
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
