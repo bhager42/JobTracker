@@ -2,7 +2,7 @@
 
 # ---- frontend build ----
 # Base images are pinned by digest (PLAN.md §9.7); Dependabot proposes updates.
-FROM docker.io/library/node:24-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS web
+FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS web
 WORKDIR /web
 RUN corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
@@ -11,7 +11,7 @@ COPY frontend/ .
 RUN pnpm build
 
 # ---- backend runtime ----
-FROM docker.io/library/python:3.13-slim@sha256:b92e6b9bb1ea9d826e9956fd8d30bf18bc384c130231d74fdf0ba3460c290b0b AS runtime
+FROM docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS runtime
 # The real version comes from backend/pyproject.toml, passed in by the Makefile and CI.
 ARG APP_VERSION=0.0.0-dev
 ARG BUILD_SHA=dev
@@ -29,7 +29,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.12.18@sha256:3adc3706091ce7c2fe595e669628caedd6d951551b92b258b7e7dbe06d9440bc /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/uv
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 # The cache mount keeps uv's download cache out of the image (smaller, and nothing stale to scan).
