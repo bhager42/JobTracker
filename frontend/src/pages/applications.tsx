@@ -427,6 +427,7 @@ function BulkBar({ selected, onDone }: { selected: Application[]; onDone: () => 
         open={statusOpen}
         onOpenChange={setStatusOpen}
         initialStatus={selected[0]!.status}
+        initialRounds={null}
         title={`Change status of ${count} ${noun}`}
         description="Each application gets its own history entry."
         pending={bulk.isPending}

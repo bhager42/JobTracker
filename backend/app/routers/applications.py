@@ -20,6 +20,7 @@ from app.schemas import (
     BulkResult,
     DocumentLinks,
     StatusChange,
+    UndoStatusChange,
 )
 from app.services import applications as svc
 from app.services import auto_close
@@ -147,6 +148,26 @@ def change_status(
         interview_rounds=data.interview_rounds,
     )
     session.commit()
+    return _detail(session, app, cfg)
+
+
+@router.post("/{app_id}/undo-status")
+def undo_status(
+    app_id: int, data: UndoStatusChange, session: SessionDep, clock: ClockDep, cfg: AutoCloseDep
+) -> ApplicationDetail:
+    """Takes back the latest status change and removes it from the history."""
+    app = _get_or_404(session, app_id)
+    try:
+        svc.undo_status_change(
+            session,
+            app,
+            data.history_id,
+            clock(),
+            interview_rounds=data.interview_rounds,
+            date_applied=data.date_applied,
+        )
+    except svc.CannotUndo as exc:
+        raise HTTPException(409, str(exc)) from exc
     return _detail(session, app, cfg)
 
 

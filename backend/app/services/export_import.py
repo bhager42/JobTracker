@@ -56,7 +56,9 @@ class HistoryRecord(_Strict):
 class DocumentRecord(_Strict):
     id: int
     kind: DocumentKind
-    display_name: Annotated[str, Field(min_length=1, max_length=200)]
+    # Older versions could take a name this long from an upload's filename. Validating those
+    # against the current 200 would make every export fail.
+    display_name: Annotated[str, Field(min_length=1, max_length=255)]
     original_filename: Annotated[str, Field(min_length=1, max_length=255)]
     stored_filename: Annotated[str, Field(pattern=r"^[0-9a-f]{32}\.[a-z]{2,4}$")]
     mime_type: str

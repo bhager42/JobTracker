@@ -65,7 +65,8 @@ def upload_document(
     stored_filename = staged.keep(uploads_dir)
     doc = Document(
         kind=kind,
-        display_name=display_name or Path(original).stem or original,
+        # The same limit as a typed name; filenames can be longer.
+        display_name=(display_name or Path(original).stem or original)[:200],
         original_filename=original,
         stored_filename=stored_filename,
         mime_type=staged.file_type.mime_type,

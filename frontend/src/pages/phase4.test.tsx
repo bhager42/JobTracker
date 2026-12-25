@@ -205,6 +205,42 @@ describe('Board view', () => {
     expect(await screen.findByText('Moved Acme to Recruiter Screen')).toBeInTheDocument()
   })
 
+  test('Undo takes the move back instead of recording another one', async () => {
+    const user = userEvent.setup()
+    const saved = makeApplication({
+      company: 'Hooli',
+      status: 'saved',
+      date_applied: null,
+      interview_rounds: 1,
+    })
+    const moved = {
+      ...saved,
+      status: 'applied',
+      date_applied: '2026-03-10',
+      history: [
+        ...saved.history,
+        { ...saved.history[0]!, id: 777, from_status: 'saved', to_status: 'applied' },
+      ],
+    }
+    const { api } = renderApp('/applications', {
+      'GET /api/applications': () => page([saved]),
+      'POST /api/applications/:id/status': () => Response.json(moved),
+      'POST /api/applications/:id/undo-status': () => Response.json(saved),
+    })
+    await user.click(await screen.findByRole('radio', { name: 'Board view' }))
+    await user.click(await screen.findByRole('button', { name: 'Move Hooli' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Applied' }))
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.path.endsWith('/undo-status'))?.req.body).toEqual({
+        history_id: 777,
+        interview_rounds: 1,
+        date_applied: null,
+      }),
+    )
+    expect(api.calls.filter((c) => c.method === 'POST')).toHaveLength(2)
+  })
+
   test('a failed move snaps the card back', async () => {
     const user = userEvent.setup()
     renderApp('/applications', {

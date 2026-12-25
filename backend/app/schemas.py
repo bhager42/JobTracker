@@ -275,6 +275,16 @@ class StatusChange(BaseModel):
     interview_rounds: Rounds | None = None
 
 
+class UndoStatusChange(BaseModel):
+    """Which change to take back, and the values it replaced that history doesn't record."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    history_id: int = Field(description="The change's history entry; it must be the latest one.")
+    interview_rounds: Rounds
+    date_applied: date | None
+
+
 class BulkAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

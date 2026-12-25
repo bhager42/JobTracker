@@ -301,3 +301,19 @@ def test_rejection_without_interview_is_not_a_screen(client: TestClient) -> None
     assert stages["applied"] == 1
     assert stages["screening"] == 0
     assert get(client, "summary")["responded"] == 1  # still a response
+
+
+def test_median_ignores_responses_that_predate_the_entry(
+    client: TestClient, clock: FrozenClock
+) -> None:
+    """An application added with a response already recorded has no known response date."""
+    create(client, date_applied="2025-05-01", status="rejected_no_interview")
+    screened = create(client, date_applied="2025-05-01", status="screening")
+    assert get(client, "summary")["median_days_to_first_response"] is None
+    known = create(client, date_applied="2026-03-10")
+    clock.advance(days=4)
+    move(client, known, "screening")
+    move(client, screened, "interviewing")  # a later stage isn't its first response
+    body = get(client, "summary")
+    assert body["median_days_to_first_response"] == 4
+    assert body["responded"] == 3

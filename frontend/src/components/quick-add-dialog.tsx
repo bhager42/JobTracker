@@ -129,7 +129,15 @@ export function QuickAddDialog({
                     labels={STATUS_LABELS}
                     allowEmpty={false}
                     value={field.value}
-                    onChange={(v) => v && field.onChange(v)}
+                    onChange={(v) => {
+                      if (!v) return
+                      field.onChange(v)
+                      // A saved job hasn't been applied to, so drop the prefilled date.
+                      const date = form.getValues('date_applied')
+                      if (v === 'saved' && date === todayISO()) form.setValue('date_applied', '')
+                      else if (v !== 'saved' && date === '')
+                        form.setValue('date_applied', todayISO())
+                    }}
                   />
                 )}
               />

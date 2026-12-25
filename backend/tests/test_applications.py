@@ -379,3 +379,69 @@ def test_bulk_validates(client: TestClient) -> None:
     assert client.post(url, json={"ids": [], "action": "delete"}).status_code == 422
     assert client.post(url, json={"ids": [1], "action": "explode"}).status_code == 422
     assert client.post(url, json={"ids": [1], "action": "set_status"}).status_code == 422
+
+
+# --- undo a status change -----------------------------------------------------------------
+
+
+def test_undo_status_removes_the_change_everywhere(client: TestClient, clock: FrozenClock) -> None:
+    app = create(client, interview_rounds=1)
+    url = f"/api/applications/{app['id']}"
+    clock.advance(days=3)
+    moved = client.post(f"{url}/status", json={"status": "interviewing", "interview_rounds": 2})
+    body = {
+        "history_id": moved.json()["history"][-1]["id"],
+        "interview_rounds": 1,
+        "date_applied": app["date_applied"],
+    }
+    res = client.post(f"{url}/undo-status", json=body)
+    assert res.status_code == 200, res.text
+    undone = res.json()
+    for key in ("status", "status_changed_at", "interview_rounds", "date_applied", "history"):
+        assert undone[key] == app[key]
+    assert client.get(url).json()["history"] == app["history"]
+    assert client.get("/api/metrics/summary").json()["interviewed"] == 0
+    # It's gone, so it can't be undone twice.
+    assert client.post(f"{url}/undo-status", json=body).status_code == 409
+
+
+def test_undo_status_back_to_saved_clears_the_filled_in_date(client: TestClient) -> None:
+    app = create(client, status="saved")
+    url = f"/api/applications/{app['id']}"
+    moved = client.post(f"{url}/status", json={"status": "applied"}).json()
+    assert moved["date_applied"] is not None
+    res = client.post(
+        f"{url}/undo-status",
+        json={
+            "history_id": moved["history"][-1]["id"],
+            "interview_rounds": 0,
+            "date_applied": None,
+        },
+    )
+    assert res.json()["status"] == "saved"
+    assert res.json()["date_applied"] is None
+
+
+def test_undo_status_refuses_anything_but_the_latest_change(client: TestClient) -> None:
+    app = create(client)
+    url = f"/api/applications/{app['id']}"
+    rest = {"interview_rounds": 0, "date_applied": app["date_applied"]}
+    created = app["history"][0]["id"]
+    # The entry that added the application isn't a change.
+    res = client.post(f"{url}/undo-status", json={"history_id": created, **rest})
+    assert res.status_code == 409
+    first = client.post(f"{url}/status", json={"status": "screening"}).json()["history"][-1]["id"]
+    client.post(f"{url}/status", json={"status": "offer"})
+    res = client.post(f"{url}/undo-status", json={"history_id": first, **rest})
+    assert res.status_code == 409
+    assert client.get(url).json()["status"] == "offer"
+
+
+def test_bulk_status_without_rounds_keeps_each_count(client: TestClient) -> None:
+    ids = [create(client, interview_rounds=n)["id"] for n in (1, 3)]
+    payload = {"status": "rejected_after_interview", "interview_rounds": None}
+    client.post(
+        "/api/applications/bulk", json={"ids": ids, "action": "set_status", "payload": payload}
+    )
+    rounds = [client.get(f"/api/applications/{i}").json()["interview_rounds"] for i in ids]
+    assert rounds == [1, 3]
