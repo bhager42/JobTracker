@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.enums import STATUSES_IN_ORDER
 from tests.conftest import FrozenClock
 
 
@@ -333,6 +334,18 @@ def test_list_sorting(client: TestClient, seeded: dict[str, int]) -> None:
         seeded["initech"],
     ]
     assert client.get("/api/applications", params={"sort": "notes"}).status_code == 422
+
+
+def test_status_sorts_in_pipeline_order(client: TestClient) -> None:
+    for status in reversed(STATUSES_IN_ORDER):
+        create(client, status=status.value)
+
+    def order(sort: str) -> list[str]:
+        items = client.get("/api/applications", params={"sort": sort}).json()["items"]
+        return [a["status"] for a in items]
+
+    assert order("status") == [s.value for s in STATUSES_IN_ORDER]
+    assert order("-status") == [s.value for s in reversed(STATUSES_IN_ORDER)]
 
 
 def test_list_paging(client: TestClient, seeded: dict[str, int]) -> None:

@@ -126,6 +126,7 @@ def _norm(text: str) -> str:
 class CsvTable:
     headers: list[str]
     rows: list[list[str]]
+    lines: list[int]  # where each row starts in the file (the header is line 1)
 
 
 def read_csv(source: IO[bytes], max_bytes: int) -> CsvTable:
@@ -158,13 +159,18 @@ def read_csv(source: IO[bytes], max_bytes: int) -> CsvTable:
     if not any(headers):
         raise CsvError("The first row should hold column names")
     rows: list[list[str]] = []
+    lines: list[int] = []
+    next_line = reader.line_num + 1
     for row in reader:
+        # Not just a count of rows: blank lines are skipped, and a quoted cell can span lines.
+        line, next_line = next_line, reader.line_num + 1
         if not any(cell.strip() for cell in row):
             continue
+        lines.append(line)
         rows.append([c.strip() for c in row] + [""] * (len(headers) - len(row)))
         if len(rows) > MAX_ROWS:
             raise CsvError(f"At most {MAX_ROWS} rows can be imported at once")
-    return CsvTable(headers, rows)
+    return CsvTable(headers, rows, lines)
 
 
 def suggest_mapping(headers: list[str]) -> dict[str, str]:
@@ -280,12 +286,12 @@ def import_csv(
 
     result = CsvResult(total=len(table.rows), valid=0, created=0)
     parsed: list[ApplicationCreate] = []
-    for n, row in enumerate(table.rows, start=2):
+    for line, row in zip(table.lines, table.rows, strict=True):
         values = {f: row[index[h]] if index[h] < len(row) else "" for f, h in mapping.items()}
         try:
             parsed.append(convert_row(values))
         except ValueError as exc:
-            result.errors.append(RowError(n, str(exc)))
+            result.errors.append(RowError(line, str(exc)))
     result.valid = len(parsed)
     if dry_run or not parsed:
         return result

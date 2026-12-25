@@ -522,3 +522,17 @@ def test_csv_problems_are_reported_not_server_errors(client: TestClient) -> None
     res = client.post("/api/import/csv/preview", files={"file": ("a.csv", b"\xff\xfea")})
     assert res.status_code == 422
     assert "damaged" in res.json()["detail"]
+
+
+def test_csv_errors_give_the_line_in_the_file(client: TestClient) -> None:
+    text = (
+        "Company,Title,Notes\n"  # line 1
+        'Acme,Engineer,"two\nlines"\n'  # 2-3
+        "\n"  # 4
+        ",Missing company,\n"  # 5
+        ',"Spans\nlines",\n'  # 6-7
+        ",Last,\n"  # 8
+    )
+    mapping = {"company": "Company", "job_title": "Title", "notes": "Notes"}
+    body = post_csv(client, text, mapping, dry_run=True).json()
+    assert [e["row"] for e in body["errors"]] == [5, 6, 8]

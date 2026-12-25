@@ -222,7 +222,9 @@ test('unsaved edits stay with their application when jumping to another', async 
   await open(acme.id)
   await screen.findByRole('heading', { name: 'Acme' })
   await user.type(screen.getByLabelText('Location'), 'Chicago, IL')
-  await open(globex.id)
+  // Not in act(): this waits for the answer below.
+  void router.navigate({ to: '/applications/$id', params: { id: String(globex.id) } })
+  await user.click(await screen.findByRole('button', { name: 'Leave without saving' }))
   await screen.findByRole('heading', { name: 'Globex' })
   expect(screen.getByLabelText('Location')).toHaveValue('')
   expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
@@ -298,4 +300,56 @@ test('the search box keeps a trailing space while the URL catches up', async () 
   // It still follows changes made elsewhere.
   await act(() => router.navigate({ to: '/applications', search: {} }))
   await waitFor(() => expect(search).toHaveValue(''))
+})
+
+describe('leaving with unsaved edits', () => {
+  const openDetail = async () => {
+    const user = userEvent.setup()
+    const app = makeApplication({ company: 'Acme' })
+    const result = renderApp(`/applications/${app.id}`, {
+      'GET /api/applications/:id': () => Response.json(app),
+      'GET /api/applications': () => page([app]),
+      'PATCH /api/applications/:id': ({ body }) => Response.json({ ...app, ...(body as object) }),
+      'DELETE /api/applications/:id': () => new Response(null, { status: 204 }),
+    })
+    const location = await screen.findByLabelText('Location')
+    const leave = () => user.click(screen.getAllByRole('link', { name: 'Applications' }).at(-1)!)
+    const path = () => result.router.state.location.pathname
+    return { user, app, location, leave, path }
+  }
+
+  test('asks first, and keeps the edits if you stay', async () => {
+    const { user, app, location, leave, path } = await openDetail()
+    await user.type(location, 'Chicago')
+    await leave()
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave without saving?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(path()).toBe(`/applications/${app.id}`)
+    expect(location).toHaveValue('Chicago')
+
+    await leave()
+    await user.click(await screen.findByRole('button', { name: 'Leave without saving' }))
+    await waitFor(() => expect(path()).toBe('/applications'))
+  })
+
+  test('does not ask when deleting', async () => {
+    const { user, location, path } = await openDetail()
+    await user.type(location, 'Chicago')
+    await user.click(screen.getByRole('button', { name: 'Delete application' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(path()).toBe('/applications'))
+    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+  })
+
+  test('leaves straight away once saved', async () => {
+    const { user, location, leave, path } = await openDetail()
+    await user.type(location, 'Chicago')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument(),
+    )
+    await leave()
+    await waitFor(() => expect(path()).toBe('/applications'))
+  })
 })

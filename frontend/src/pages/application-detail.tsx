@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router'
 import {
   Archive,
   ArchiveRestore,
@@ -97,6 +97,15 @@ function Detail({ app }: { app: ApplicationDetail }) {
     resetOptions: { keepDirtyValues: true },
   })
 
+  const { isDirty } = form.formState
+  // Ask before leaving with unsaved edits. Closing or reloading the tab gets the browser's own
+  // prompt.
+  const leaving = useBlocker({
+    shouldBlockFn: ({ current, next }) => isDirty && current.pathname !== next.pathname,
+    enableBeforeUnload: () => isDirty,
+    withResolver: true,
+  })
+
   const save = form.handleSubmit(async (values) => {
     try {
       await update.mutateAsync(toUpdateBody(values))
@@ -129,7 +138,7 @@ function Detail({ app }: { app: ApplicationDetail }) {
     try {
       await remove.mutateAsync(app.id)
       toast.success(`Deleted ${app.company}`)
-      await navigate({ to: '/applications' })
+      await navigate({ to: '/applications', ignoreBlocker: true })
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete')
     }
@@ -243,7 +252,7 @@ function Detail({ app }: { app: ApplicationDetail }) {
           </Card>
         </div>
 
-        {form.formState.isDirty && (
+        {isDirty && (
           <div
             role="region"
             aria-label="Unsaved changes"
@@ -288,6 +297,15 @@ function Detail({ app }: { app: ApplicationDetail }) {
         description="This permanently removes the application and its status history. Archive it instead if you might want it later."
         confirmLabel="Delete"
         onConfirm={doDelete}
+      />
+      <ConfirmDialog
+        open={leaving.status === 'blocked'}
+        onOpenChange={(open) => !open && leaving.reset?.()}
+        title="Leave without saving?"
+        description={`Your unsaved changes to ${app.company} will be lost.`}
+        confirmLabel="Leave without saving"
+        cancelLabel="Keep editing"
+        onConfirm={() => leaving.proceed?.()}
       />
     </>
   )
