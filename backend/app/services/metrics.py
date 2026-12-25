@@ -195,9 +195,33 @@ class Bucket:
     by_group: dict[StatusGroup, int]
 
 
+# Enough for 28 years of weeks. A mistyped year (0202 for 2026) would otherwise ask for
+# hundreds of thousands of empty buckets.
+MAX_BUCKETS = 1500
+_BUCKET_DAYS: dict[Granularity, int] = {"week": 7, "month": 28, "year": 365}
+
+
+class RangeTooLong(ValueError):
+    """The range holds more buckets than a chart can show."""
+
+
+def _check_range(f: MetricsFilter, first: date, last: date, granularity: Granularity) -> None:
+    # Dates in the year 9999 are refused too: the end of that bucket can't be represented.
+    if (last - first).days // _BUCKET_DAYS[granularity] < MAX_BUCKETS and last.year < date.max.year:
+        return
+    if f.date_from and f.date_to:
+        raise RangeTooLong("That's too long to chart. Pick closer dates or a larger interval.")
+    # At least one end comes from the applications, so a wrong date in one is the likely cause.
+    raise RangeTooLong(
+        f"{first} to {last} is too long to chart. Check for an application near either end with a "
+        "mistyped date, or pick closer dates or a larger interval."
+    )
+
+
 def timeseries(session: Session, f: MetricsFilter, granularity: Granularity) -> list[Bucket]:
     """Applications per bucket by `date_applied`, split by current status group, with empty
-    buckets filled with zeros across the requested (or data's) range."""
+    buckets filled with zeros across the requested (or data's) range. Raises `RangeTooLong`
+    past `MAX_BUCKETS`."""
     bucket = _bucket_sql(granularity).label("bucket")
     rows = session.execute(
         select(bucket, Application.status, func.count())
@@ -215,6 +239,7 @@ def timeseries(session: Session, f: MetricsFilter, granularity: Granularity) -> 
     last = f.date_to or (max(counts) if counts else None)
     if first is None or last is None or first > last:
         return []
+    _check_range(f, first, last, granularity)
     buckets: list[Bucket] = []
     start = bucket_start(first, granularity)
     while start <= last:

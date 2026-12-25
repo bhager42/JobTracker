@@ -147,3 +147,15 @@ describe('Auto-close in the app', () => {
     )
   })
 })
+
+test('the sidebar says when the database is down', async () => {
+  renderApp('/settings', {
+    'GET /api/settings': () => Response.json(settings()),
+    'GET /api/health': () =>
+      Response.json(
+        { status: 'degraded', version: '1.2.3', build_sha: 'abc', db: 'error' },
+        { status: 503 },
+      ),
+  })
+  expect(await screen.findByText('Database error')).toBeInTheDocument()
+})

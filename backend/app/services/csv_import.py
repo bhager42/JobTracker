@@ -22,6 +22,9 @@ from app.schemas import ApplicationCreate
 from app.services.applications import create_application
 
 MAX_ROWS = 5000
+# The csv module refuses cells over 128 KB by default, below our own limit for long text. File
+# size is capped, so let any cell through and have validation name the row that's too long.
+csv.field_size_limit(2**31 - 1)
 SAMPLE_ROWS = 5
 
 # Fields a column can map to, and header names that suggest them.
@@ -132,7 +135,10 @@ def read_csv(source: IO[bytes], max_bytes: int) -> CsvTable:
     if not raw.strip():
         raise CsvError("The CSV file is empty")
     if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        text = raw.decode("utf-16")  # Excel's "Unicode text"
+        try:
+            text = raw.decode("utf-16")  # Excel's "Unicode text"
+        except UnicodeDecodeError as exc:
+            raise CsvError("The CSV file is damaged: it isn't valid UTF-16 text") from exc
     else:
         try:
             text = raw.decode("utf-8-sig")
@@ -195,6 +201,8 @@ def parse_money(text: str) -> int:
     if not match:
         raise ValueError(f"can't read the amount “{text}”")
     value = float(match.group(1)) * (1000 if match.group(2) else 1)
+    if value > 1e15:  # far past any salary; a long enough number is infinity, which can't round
+        raise ValueError(f"the amount “{text[:40]}” is too large")
     return round(value)
 
 

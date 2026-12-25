@@ -275,15 +275,21 @@ export function ApplicationsPage() {
 function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [text, setText] = useState(value)
   const [synced, setSynced] = useState(value)
+  const [sent, setSent] = useState<string | null>(null)
   if (value !== synced) {
-    // The URL changed elsewhere (e.g. Reset): follow it.
     setSynced(value)
-    setText(value)
+    setSent(null)
+    // The URL changed elsewhere (e.g. Reset): follow it. But when it's our own update coming
+    // back, keep the box as typed: a space at the end, or letters typed since.
+    if (value !== sent) setText(value)
   }
 
   useEffect(() => {
     if (text.trim() === value.trim()) return
-    const timer = setTimeout(() => onChange(text.trim()), 250)
+    const timer = setTimeout(() => {
+      setSent(text.trim())
+      onChange(text.trim())
+    }, 250)
     return () => clearTimeout(timer)
   }, [text, value, onChange])
 

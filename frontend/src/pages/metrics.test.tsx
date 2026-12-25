@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { presetRange, resolveMetrics, validateMetricsSearch } from '@/lib/metrics-search'
@@ -189,5 +189,35 @@ describe('Metrics page', () => {
         ),
       ).toBe(true),
     )
+  })
+})
+
+describe('Custom range', () => {
+  test('a half-typed year loads nothing', async () => {
+    const user = userEvent.setup()
+    const { api, router } = renderApp('/metrics?preset=custom', handlers)
+    await screen.findByRole('region', { name: 'Key numbers' })
+    await user.click(screen.getByRole('button', { name: 'Pick dates' }))
+    const from = await screen.findByLabelText('From')
+    // What a browser reports while 2025 is typed into the year.
+    for (const year of ['0002', '0020', '0202', '2025']) {
+      fireEvent.change(from, { target: { value: `${year}-03-10` } })
+      expect(from).toHaveValue(`${year}-03-10`)
+    }
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ from: '2025-03-10' }))
+    const sent = api.calls.map((c) => c.req.url.searchParams.get('from')).filter(Boolean)
+    expect(new Set(sent)).toEqual(new Set(['2025-03-10']))
+  })
+
+  test('a range that is too long shows why instead of loading forever', async () => {
+    renderApp('/metrics', {
+      ...handlers,
+      'GET /api/metrics/timeseries': () =>
+        Response.json(
+          { type: 'about:blank', title: 'Unprocessable', status: 422, detail: 'Too long to chart' },
+          { status: 422, headers: { 'content-type': 'application/problem+json' } },
+        ),
+    })
+    expect(await screen.findByText('Too long to chart')).toBeInTheDocument()
   })
 })

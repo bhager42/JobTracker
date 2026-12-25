@@ -60,3 +60,37 @@ def test_migrations_match_models(client: TestClient, settings: Settings) -> None
     with engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
     assert diff == []
+
+
+def test_health_is_503_when_the_database_fails(client: TestClient) -> None:
+    class BrokenSession:
+        def __enter__(self) -> "BrokenSession":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            pass
+
+        def execute(self, *_: object) -> None:
+            raise RuntimeError("disk I/O error")
+
+    client.app.state.session_factory = BrokenSession  # type: ignore[attr-defined]
+    res = client.get("/api/health")
+    assert res.status_code == 503
+    assert res.json()["status"] == "degraded"
+
+
+def test_page_is_revalidated_and_hashed_assets_are_cached(tmp_path: Path) -> None:
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<!doctype html>")
+    (static / "favicon.svg").write_text("<svg/>")
+    (static / "assets" / "app-a1b2.js").write_text("1")
+    settings = Settings(data_dir=tmp_path / "data", static_dir=static)
+    with api_client(create_app(settings)) as c:
+        for path in ("/", "/applications/42", "/favicon.svg"):
+            assert c.get(path).headers["cache-control"] == "no-cache"
+        asset = c.get("/assets/app-a1b2.js")
+        assert "immutable" in asset.headers["cache-control"]
+        again = c.get("/assets/app-a1b2.js", headers={"If-None-Match": asset.headers["etag"]})
+        assert again.status_code == 304
+        assert "cache-control" not in c.get("/assets/gone.js").headers

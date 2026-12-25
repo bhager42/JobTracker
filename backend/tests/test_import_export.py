@@ -439,3 +439,86 @@ def test_export_keeps_long_names_stored_by_older_versions(
     with make_client(tmp_path, "new", clock) as new:
         assert import_file(new, "backup.zip", backup).status_code == 200
         assert new.get("/api/documents").json()[0]["display_name"] == "r" * 251
+
+
+def _edited(client: TestClient, **fields: Any) -> bytes:
+    """An export of one application, with some of its fields changed by hand."""
+    create(client, "Acme", notes="Mine")
+    data = json.loads(export_zip(client).read("applications.json"))
+    data["applications"][0].update(fields)
+    return json.dumps(data).encode()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"created_at": "2026-01-01T00:00:00"},  # no time zone
+        {"created_at": "0001-01-01T00:00:00+14:00"},  # before year 1 in UTC
+        {"salary_min": 2**70},
+        {"interview_rounds": 2**70},
+    ],
+)
+def test_values_the_database_cannot_hold_are_refused(
+    tmp_path: Path, clock: FrozenClock, fields: dict[str, Any]
+) -> None:
+    with make_client(tmp_path, "from", clock) as source:
+        payload = _edited(source, **fields)
+    with make_client(tmp_path, "to", clock) as c:
+        res = import_file(c, "backup.json", payload)
+        assert res.status_code == 422
+        assert next(iter(fields)) in res.json()["detail"]
+
+
+def test_unsafe_job_links_become_plain_text(tmp_path: Path, clock: FrozenClock) -> None:
+    with make_client(tmp_path, "from", clock) as source:
+        payload = _edited(source, job_url="javascript:alert(1)")
+    with make_client(tmp_path, "to", clock) as c:
+        assert import_file(c, "backup.json", payload).status_code == 200
+        [app] = c.get("/api/applications").json()["items"]
+        assert app["job_url"] is None
+        assert app["notes"] == "Mine\n\nJob link: `javascript:alert(1)`"
+
+
+@pytest.mark.parametrize("member", ["applications.json", "documents/"])
+def test_damaged_zip_members_are_refused(
+    populated: TestClient, tmp_path: Path, clock: FrozenClock, member: str
+) -> None:
+    raw = bytearray(populated.get("/api/export").content)
+    with zipfile.ZipFile(io.BytesIO(bytes(raw))) as zf:
+        info = next(i for i in zf.infolist() if i.filename.startswith(member))
+    # Overwrite the middle of the member's data, which follows its 30-byte header and name.
+    middle = info.header_offset + 30 + len(info.filename) + info.compress_size // 2
+    raw[middle] ^= 0xFF
+    with make_client(tmp_path, "damaged", clock) as c:
+        res = import_file(c, "backup.zip", bytes(raw))
+        assert res.status_code == 422
+        assert "damaged" in res.json()["detail"]
+        _assert_nothing_imported(c, tmp_path / "damaged")
+
+
+def test_restoring_puts_back_a_missing_file(tmp_path: Path, clock: FrozenClock) -> None:
+    with make_client(tmp_path, "one", clock) as c:
+        doc = upload(c, "resume.pdf", PDF)
+        backup = c.get("/api/export").content
+        for path in (tmp_path / "one" / "uploads").iterdir():
+            path.unlink()
+        assert c.get(f"/api/documents/{doc['id']}/file").status_code == 404
+        result = import_file(c, "backup.zip", backup).json()
+        assert (result["documents"], result["documents_reused"]) == (0, 1)
+        assert c.get(f"/api/documents/{doc['id']}/file").content == PDF
+
+
+def test_csv_problems_are_reported_not_server_errors(client: TestClient) -> None:
+    mapping = {"company": "Company", "job_title": "Title", "notes": "Notes", "salary_min": "Pay"}
+    header = "Company,Title,Notes,Pay\n"
+    # Longer than the csv module's own limit, but within ours.
+    ok = post_csv(client, f"{header}Acme,Engineer,{'x' * 140_000},\n", mapping)
+    assert ok.json()["created"] == 1
+    long = post_csv(client, f"{header}Acme,Engineer,{'x' * 200_001},\n", mapping).json()
+    assert long["created"] == 0
+    assert "notes" in long["errors"][0]["message"]
+    pay = post_csv(client, f"{header}Acme,Engineer,,{'9' * 400}\n", mapping).json()
+    assert "too large" in pay["errors"][0]["message"]
+    res = client.post("/api/import/csv/preview", files={"file": ("a.csv", b"\xff\xfea")})
+    assert res.status_code == 422
+    assert "damaged" in res.json()["detail"]

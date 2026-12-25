@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { BarChart3, CalendarRange, X } from 'lucide-react'
 
@@ -173,7 +174,15 @@ export function MetricsPage() {
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            {series.data ? (
+            {series.isError ? (
+              <div className="lg:col-span-2">
+                <EmptyState
+                  icon={BarChart3}
+                  title="Could not chart applications over time"
+                  description={series.error.message}
+                />
+              </div>
+            ) : series.data ? (
               <OverTimeChart
                 buckets={series.data.buckets}
                 granularity={series.data.granularity}
@@ -223,26 +232,54 @@ function CustomRange({
       <PopoverContent align="start" className="grid w-64 gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="metrics-from">From</Label>
-          <Input
+          <DateInput
             id="metrics-from"
-            type="date"
-            value={from ?? ''}
+            value={from}
             max={to}
-            onChange={(e) => onChange(e.target.value || undefined, to)}
+            onChange={(value) => onChange(value, to)}
           />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="metrics-to">To</Label>
-          <Input
+          <DateInput
             id="metrics-to"
-            type="date"
-            value={to ?? ''}
+            value={to}
             min={from}
-            onChange={(e) => onChange(from, e.target.value || undefined)}
+            onChange={(value) => onChange(from, value)}
           />
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * A date input that waits for a whole year. While "2026" is being typed the browser reports
+ * the years 2, 20 and 202, and each would reload every chart.
+ */
+function DateInput({
+  value,
+  onChange,
+  ...props
+}: {
+  id: string
+  value?: string
+  min?: string
+  max?: string
+  onChange: (value?: string) => void
+}) {
+  const [draft, setDraft] = useState(value ?? '')
+  return (
+    <Input
+      type="date"
+      value={draft}
+      onChange={(e) => {
+        const next = e.target.value
+        setDraft(next)
+        if (next === '' || next >= '1900') onChange(next || undefined)
+      }}
+      {...props}
+    />
   )
 }
 

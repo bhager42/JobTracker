@@ -51,7 +51,7 @@ def upload_document(
     now: datetime,
 ) -> tuple[Document, bool]:
     """Stores an upload. An identical file already in the library is reused rather than
-    stored twice: returns `(document, duplicate)`."""
+    stored twice (and restored if its file went missing): returns `(document, duplicate)`."""
     original = storage.clean_filename(filename)
     staged = storage.stage_upload(source, original, uploads_dir, max_bytes)
 
@@ -59,7 +59,12 @@ def upload_document(
         select(Document).where(Document.sha256 == staged.sha256).order_by(Document.id).limit(1)
     ).first()
     if existing is not None:
-        staged.discard()
+        if storage.stored_path(uploads_dir, existing.stored_filename).is_file():
+            staged.discard()
+        else:
+            # The library entry lost its file; this upload is the same file, so put it back.
+            existing.stored_filename = staged.keep(uploads_dir, existing.stored_filename)
+            session.commit()
         return existing, True
 
     stored_filename = staged.keep(uploads_dir)
