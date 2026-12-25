@@ -6,6 +6,8 @@ No release so far needs a manual upgrade step. Database migrations run automatic
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-25
+
 ### Fixed
 - Unsaved edits on one application no longer carry over to another when you jump between them.
 - Backups no longer fail when a document was uploaded with a filename longer than 200 characters.
@@ -180,7 +182,8 @@ The first release: a self-hosted job application tracker for one user, shipped a
 - Optional password sign-in, with security hardening: Host and Origin checks, no CORS, and a non-root container with a read-only root filesystem.
 - A TrueNAS SCALE 25.10 install guide and app template.
 
-[Unreleased]: https://github.com/bhager42/JobTracker/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/bhager42/JobTracker/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/bhager42/JobTracker/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/bhager42/JobTracker/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/bhager42/JobTracker/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bhager42/JobTracker/compare/v1.0.2...v1.0.3
