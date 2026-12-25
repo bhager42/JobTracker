@@ -139,12 +139,12 @@ def read_csv(source: IO[bytes], max_bytes: int) -> CsvTable:
         except UnicodeDecodeError:
             text = raw.decode("cp1252", errors="replace")  # older Excel exports
     try:
-        dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(
-            text[:8192], delimiters=",;\t"
-        )
+        delimiter = csv.Sniffer().sniff(text[:8192], delimiters=",;\t").delimiter
     except csv.Error:
-        dialect = csv.excel
-    reader = csv.reader(io.StringIO(text), dialect)
+        delimiter = ","
+    # Take only the delimiter from the sniffer. It also guesses the quoting rules, and turns off
+    # doubled quotes ("") when the sample has none, which cuts off cells further down.
+    reader = csv.reader(io.StringIO(text), csv.excel, delimiter=delimiter, skipinitialspace=True)
     try:
         headers = [h.strip() for h in next(reader)]
     except StopIteration as exc:

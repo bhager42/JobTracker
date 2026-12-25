@@ -6,6 +6,15 @@ No release so far needs a manual upgrade step. Database migrations run automatic
 
 ## [Unreleased]
 
+### Fixed
+- Unsaved edits on one application no longer carry over to another when you jump between them.
+- Backups no longer fail when a document was uploaded with a filename longer than 200 characters.
+- CSV import no longer cuts off a cell at an escaped quote (`""`) that appears late in the file.
+- Quick add no longer fills in today as the applied date for a job you're only saving.
+- Undo after moving a card on the board removes the change from the timeline and the metrics, and restores the applied date and auto-close countdown.
+- "Median days to first response" skips applications that were added or imported with a response already recorded, since the real response date isn't known.
+- Changing the status of several applications at once keeps each one's interview rounds unless you enter a number.
+
 ## [1.0.5] - 2026-12-23
 
 ### Changed

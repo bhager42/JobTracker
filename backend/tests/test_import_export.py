@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.models import Document
 from tests.conftest import FrozenClock, api_client
 from tests.test_documents import DOCX, PDF
 
@@ -408,3 +409,33 @@ def test_stats(populated: TestClient) -> None:
     assert body["history_entries"] == 5
     assert body["database_bytes"] > 0
     assert body["uploads_bytes"] == len(PDF) + len(DOCX)
+
+
+def test_csv_escaped_quotes_late_in_the_file(client: TestClient) -> None:
+    """The first doubled quote comes after the part of the file used to detect the delimiter."""
+    filler = "".join(f'Co {i},Engineer,"plain, note {"x" * 80}"\n' for i in range(120))
+    text = "Company,Title,Notes\n" + filler + 'Last,Engineer,"Said ""great, call me"", then left"\n'
+    mapping = {"company": "Company", "job_title": "Title", "notes": "Notes"}
+    assert post_csv(client, text, mapping).json()["created"] == 121
+    found = client.get("/api/applications", params={"q": "call me"}).json()["items"]
+    assert [a["notes"] for a in found] == ['Said "great, call me", then left']
+
+
+def test_long_filenames_do_not_break_the_export(client: TestClient) -> None:
+    doc = upload(client, "r" * 240 + ".pdf", PDF)
+    assert len(doc["display_name"]) == 200
+    export_zip(client)
+
+
+def test_export_keeps_long_names_stored_by_older_versions(
+    tmp_path: Path, clock: FrozenClock
+) -> None:
+    with make_client(tmp_path, "old", clock) as old:
+        doc = upload(old, "resume.pdf", PDF)
+        with old.app.state.session_factory() as session:  # type: ignore[attr-defined]
+            session.get_one(Document, doc["id"]).display_name = "r" * 251
+            session.commit()
+        backup = old.get("/api/export").content
+    with make_client(tmp_path, "new", clock) as new:
+        assert import_file(new, "backup.zip", backup).status_code == 200
+        assert new.get("/api/documents").json()[0]["display_name"] == "r" * 251

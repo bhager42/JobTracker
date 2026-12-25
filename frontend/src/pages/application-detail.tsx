@@ -77,7 +77,8 @@ export function ApplicationDetailPage() {
     return <EmptyState icon={FileQuestion} title="Could not load" description={error.message} />
   }
   if (isPending) return <DetailSkeleton />
-  return <Detail app={data} />
+  // Remount per application, so unsaved edits to one never carry over to another.
+  return <Detail key={data.id} app={data} />
 }
 
 function Detail({ app }: { app: ApplicationDetail }) {

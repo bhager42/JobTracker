@@ -54,6 +54,39 @@ def change_status(
     return True
 
 
+class CannotUndo(ValueError):
+    """The status change to undo isn't the latest one, or it's the one that added the entry."""
+
+
+def undo_status_change(
+    session: Session,
+    app: Application,
+    history_id: int,
+    now: datetime,
+    *,
+    interview_rounds: int,
+    date_applied: date | None,
+) -> None:
+    """Takes back the latest status change as if it never happened: its history row goes, so it
+    doesn't count in the metrics, and the auto-close clock returns to where it was.
+
+    `interview_rounds` and `date_applied` are the values from before the change, which history
+    doesn't record.
+    """
+    last = app.history[-1] if app.history else None
+    if last is None or last.id != history_id or last.from_status is None:
+        raise CannotUndo("The status has changed since, so this can't be undone")
+    previous = app.history[-2] if len(app.history) > 1 else None
+    app.status = last.from_status
+    app.status_changed_at = previous.changed_at if previous else app.created_at
+    app.interview_rounds = interview_rounds
+    if date_applied is not None or app.status == Status.SAVED:
+        app.date_applied = date_applied
+    app.updated_at = now
+    app.history.remove(last)
+    session.commit()
+
+
 def create_application(
     session: Session,
     data: ApplicationCreate,

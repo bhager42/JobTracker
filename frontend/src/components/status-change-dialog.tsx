@@ -18,7 +18,8 @@ import { STATUS_LABELS, asksForRounds, type Status } from '@/lib/status'
 
 /**
  * Picks a new status with an optional note, and the interview round count when the status
- * uses it. Shared by the detail page and bulk actions.
+ * uses it. Shared by the detail page, the board, and bulk actions. With `initialRounds={null}`
+ * (bulk) the count starts blank, and leaving it blank keeps each application's own.
  */
 export function StatusChangeDialog({
   open,
@@ -33,7 +34,7 @@ export function StatusChangeDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   initialStatus: Status
-  initialRounds?: number
+  initialRounds?: number | null
   title?: string
   description?: string
   pending?: boolean
@@ -67,14 +68,15 @@ function StatusChangeForm({
   onSubmit,
 }: {
   initialStatus: Status
-  initialRounds: number
+  initialRounds: number | null
   pending?: boolean
   onSubmit: (change: StatusChange) => void
 }) {
   const [status, setStatus] = useState<Status>(initialStatus)
-  const [rounds, setRounds] = useState(String(Math.max(initialRounds, 0)))
+  const [rounds, setRounds] = useState(initialRounds === null ? '' : String(initialRounds))
   const [note, setNote] = useState('')
-  const roundsValid = /^\d{1,2}$/.test(rounds) && Number(rounds) <= 50
+  const keepRounds = initialRounds === null && rounds === ''
+  const roundsValid = keepRounds || (/^\d{1,2}$/.test(rounds) && Number(rounds) <= 50)
   const showRounds = asksForRounds(status)
 
   return (
@@ -86,7 +88,7 @@ function StatusChangeForm({
         onSubmit({
           status,
           note: note.trim() || null,
-          interview_rounds: showRounds ? Number(rounds) : null,
+          interview_rounds: showRounds && !keepRounds ? Number(rounds) : null,
         })
       }}
     >
@@ -104,6 +106,9 @@ function StatusChangeForm({
           label="Interview rounds reached"
           htmlFor="sc-rounds"
           error={roundsValid ? undefined : 'Enter a number from 0 to 50'}
+          hint={
+            initialRounds === null ? 'Leave blank to keep each application’s own count.' : undefined
+          }
         >
           <Input
             id="sc-rounds"

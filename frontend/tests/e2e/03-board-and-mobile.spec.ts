@@ -57,3 +57,28 @@ test.describe('phone width', () => {
     })
   }
 })
+
+test('Undo after a board move leaves no trace in the history', async ({ page, request }) => {
+  const created = await (
+    await request.post('/api/applications', {
+      headers: { 'X-Requested-With': 'jobtracker' },
+      data: { company: 'Undo Co', job_title: 'Engineer', status: 'saved' },
+    })
+  ).json()
+  const current = async () => (await request.get(`/api/applications/${created.id}`)).json()
+
+  await page.goto('/applications')
+  await page.getByRole('radio', { name: 'Board view' }).click()
+  await page.getByRole('button', { name: 'Move Undo Co' }).click()
+  await page.getByRole('menuitem', { name: 'Interviewing' }).click()
+  await expect(page.getByText('Moved Undo Co to Interviewing')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+
+  await expect.poll(async () => (await current()).status).toBe('saved')
+  const undone = await current()
+  expect(undone.history).toEqual(created.history)
+  expect(undone.date_applied).toBeNull()
+  await request.delete(`/api/applications/${created.id}`, {
+    headers: { 'X-Requested-With': 'jobtracker' },
+  })
+})

@@ -233,6 +233,7 @@ GET    /api/applications/{id}                (includes documents + history)
 PATCH  /api/applications/{id}                (partial; status change writes history)
 DELETE /api/applications/{id}
 POST   /api/applications/{id}/status         {status, note?, interview_rounds?}
+POST   /api/applications/{id}/undo-status    {history_id, interview_rounds, date_applied}   (removes the latest change)
 POST   /api/applications/{id}/undo-auto-close
 POST   /api/applications/bulk                {ids[], action, payload}
 PUT    /api/applications/{id}/documents      {document_ids[]}   (replace links)

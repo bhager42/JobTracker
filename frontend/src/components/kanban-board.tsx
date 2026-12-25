@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 
 import {
   useMoveApplication,
+  useUndoStatusChange,
   type Application,
   type BoardQuery,
   type StatusChange,
@@ -47,6 +48,7 @@ const ASKS_ROUNDS: Status = 'rejected_after_interview'
 
 export function KanbanBoard({ apps, query }: { apps: Application[]; query: BoardQuery }) {
   const move = useMoveApplication(query)
+  const undo = useUndoStatusChange()
   const [dragging, setDragging] = useState<Application | null>(null)
   const [closedOpen, setClosedOpen] = useState(false)
   const [asking, setAsking] = useState<{ app: Application; target: Status } | null>(null)
@@ -63,25 +65,35 @@ export function KanbanBoard({ apps, query }: { apps: Application[]; query: Board
   }
   const closedCount = CLOSED_STATUSES.reduce((n, s) => n + (byStatus.get(s)?.length ?? 0), 0)
 
+  const undoMove = async (app: Application, historyId: number) => {
+    try {
+      await undo.mutateAsync({
+        id: app.id,
+        history_id: historyId,
+        interview_rounds: app.interview_rounds,
+        date_applied: app.date_applied,
+      })
+    } catch (err) {
+      toast.error(`Couldn't undo: ${err instanceof Error ? err.message : ''}`)
+    }
+  }
+
   const commit = (app: Application, change: StatusChange) => {
-    const from = { status: app.status, rounds: app.interview_rounds }
     move.mutate(
       { id: app.id, change },
       {
-        onSuccess: () =>
+        onSuccess: (moved) => {
+          // Offer Undo only for the change this move made: if the board was out of date, the
+          // latest entry can be someone else's (another tab, or auto-close).
+          const entry = moved.history.at(-1)
+          const ours = entry?.from_status === app.status && entry.to_status === change.status
           toast.success(
             `Moved ${app.company} to ${statusLabel(change.status, change.interview_rounds ?? 0)}`,
-            {
-              action: {
-                label: 'Undo',
-                onClick: () =>
-                  move.mutate({
-                    id: app.id,
-                    change: { status: from.status, interview_rounds: from.rounds },
-                  }),
-              },
-            },
-          ),
+            ours
+              ? { action: { label: 'Undo', onClick: () => undoMove(app, entry.id) } }
+              : undefined,
+          )
+        },
         onError: (err) =>
           toast.error(`Couldn't move ${app.company}: ${err instanceof Error ? err.message : ''}`),
       },

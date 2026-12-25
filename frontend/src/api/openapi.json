@@ -2443,6 +2443,38 @@
         "title": "TimeseriesBucket",
         "type": "object"
       },
+      "UndoStatusChange": {
+        "additionalProperties": false,
+        "description": "Which change to take back, and the values it replaced that history doesn't record.",
+        "properties": {
+          "date_applied": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Applied"
+          },
+          "history_id": {
+            "description": "The change's history entry; it must be the latest one.",
+            "title": "History Id",
+            "type": "integer"
+          },
+          "interview_rounds": {
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Interview Rounds",
+            "type": "integer"
+          }
+        },
+        "required": ["history_id", "interview_rounds", "date_applied"],
+        "title": "UndoStatusChange",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3251,6 +3283,80 @@
           }
         },
         "summary": "Undo Auto Close",
+        "tags": ["applications"]
+      }
+    },
+    "/api/applications/{app_id}/undo-status": {
+      "post": {
+        "description": "Takes back the latest status change and removes it from the history.",
+        "operationId": "undo_status_api_applications__app_id__undo_status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Undo Status",
         "tags": ["applications"]
       }
     },

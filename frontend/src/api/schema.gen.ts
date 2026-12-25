@@ -132,6 +132,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/applications/{app_id}/undo-status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Undo Status
+     * @description Takes back the latest status change and removes it from the history.
+     */
+    post: operations['undo_status_api_applications__app_id__undo_status_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/auth/login': {
     parameters: {
       query?: never
@@ -1338,6 +1358,21 @@ export interface components {
       /** Total */
       total: number
     }
+    /**
+     * UndoStatusChange
+     * @description Which change to take back, and the values it replaced that history doesn't record.
+     */
+    UndoStatusChange: {
+      /** Date Applied */
+      date_applied: string | null
+      /**
+       * History Id
+       * @description The change's history entry; it must be the latest one.
+       */
+      history_id: number
+      /** Interview Rounds */
+      interview_rounds: number
+    }
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -1848,6 +1883,62 @@ export interface operations {
       cookie?: never
     }
     requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApplicationDetail']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': unknown
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': unknown
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': unknown
+        }
+      }
+    }
+  }
+  undo_status_api_applications__app_id__undo_status_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        app_id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UndoStatusChange']
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {

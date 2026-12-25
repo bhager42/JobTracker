@@ -283,12 +283,25 @@ def summary(session: Session, f: MetricsFilter) -> Summary:
 
 
 def _median_days_to_first_response(session: Session, f: MetricsFilter) -> float | None:
-    """Days from `date_applied` to the first response, in the container TZ's calendar."""
+    """Days from `date_applied` to the first response, in the container TZ's calendar.
+
+    An application added (or imported from a CSV) with a response already in its status is left
+    out: its first history row says when it was entered here, not when the employer replied.
+    """
+    added_with_response = exists().where(
+        StatusHistory.application_id == Application.id,
+        StatusHistory.from_status.is_(None),
+        StatusHistory.to_status.in_(RESPONSE_STATUSES),
+    )
     first = func.min(StatusHistory.changed_at).label("first")
     rows = session.execute(
         select(Application.date_applied, first)
         .join(StatusHistory, StatusHistory.application_id == Application.id)
-        .where(*f.conditions(), StatusHistory.to_status.in_(RESPONSE_STATUSES))
+        .where(
+            *f.conditions(),
+            StatusHistory.to_status.in_(RESPONSE_STATUSES),
+            ~added_with_response.correlate(Application),
+        )
         .group_by(Application.id, Application.date_applied)
     ).all()
     days = [

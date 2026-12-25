@@ -14,6 +14,7 @@ export type ApplicationDetail = Schemas['ApplicationDetail']
 export type ApplicationCreate = Schemas['ApplicationCreate']
 export type ApplicationUpdate = Schemas['ApplicationUpdate']
 export type StatusChange = Schemas['StatusChange']
+export type UndoStatusChange = Schemas['UndoStatusChange']
 export type BulkAction = Schemas['BulkAction']
 export type HistoryEntry = Schemas['StatusHistoryOut']
 export type ApplicationListQuery = NonNullable<
@@ -115,6 +116,21 @@ export function useUndoAutoClose(id: number) {
       unwrap(
         api.POST('/api/applications/{app_id}/undo-auto-close', {
           params: { path: { app_id: id } },
+        }),
+      ),
+    onSuccess: (app) => onDetailChanged(client, app),
+  })
+}
+
+/** Takes back the latest status change, removing it from the history and the metrics. */
+export function useUndoStatusChange() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: UndoStatusChange & { id: number }) =>
+      unwrap(
+        api.POST('/api/applications/{app_id}/undo-status', {
+          params: { path: { app_id: id } },
+          body,
         }),
       ),
     onSuccess: (app) => onDetailChanged(client, app),
