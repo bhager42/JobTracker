@@ -6,6 +6,8 @@ No release so far needs a manual upgrade step. Database migrations run automatic
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-25
+
 ### Added
 - Leaving an application with unsaved edits, or closing the tab, now asks first.
 
@@ -191,7 +193,8 @@ The first release: a self-hosted job application tracker for one user, shipped a
 - Optional password sign-in, with security hardening: Host and Origin checks, no CORS, and a non-root container with a read-only root filesystem.
 - A TrueNAS SCALE 25.10 install guide and app template.
 
-[Unreleased]: https://github.com/bhager42/JobTracker/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/bhager42/JobTracker/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/bhager42/JobTracker/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/bhager42/JobTracker/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/bhager42/JobTracker/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/bhager42/JobTracker/compare/v1.0.3...v1.0.4
