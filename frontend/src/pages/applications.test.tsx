@@ -283,3 +283,19 @@ test('a bulk status change keeps interview rounds unless a number is entered', a
     }),
   )
 })
+
+test('the search box keeps a trailing space while the URL catches up', async () => {
+  const user = userEvent.setup()
+  const { router } = renderApp('/applications', {
+    'GET /api/applications': () => page([makeApplication()]),
+  })
+  const search = await screen.findByRole('searchbox', { name: 'Search company, title, or notes' })
+  await user.type(search, 'acme ')
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ q: 'acme' }))
+  expect(search).toHaveValue('acme ')
+  await user.type(search, 'corp')
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ q: 'acme corp' }))
+  // It still follows changes made elsewhere.
+  await act(() => router.navigate({ to: '/applications', search: {} }))
+  await waitFor(() => expect(search).toHaveValue(''))
+})

@@ -226,7 +226,7 @@ Deleting a document that is still linked is blocked with a clear message listing
 REST + JSON under `/api`. FastAPI generates OpenAPI at `/api/openapi.json`. The frontend generates TS types with `openapi-typescript` (script: `pnpm gen:api`), so front and back never drift.
 
 ```
-GET    /api/health                           -> {status, version, db: ok}
+GET    /api/health                           -> {status, version, db: ok}   (503 when the database isn't working)
 GET    /api/applications                     ?status=&q=&source=&work_mode=&from=&to=&archived=&sort=&page=&page_size=
 POST   /api/applications
 GET    /api/applications/{id}                (includes documents + history)

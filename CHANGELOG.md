@@ -14,6 +14,13 @@ No release so far needs a manual upgrade step. Database migrations run automatic
 - Undo after moving a card on the board removes the change from the timeline and the metrics, and restores the applied date and auto-close countdown.
 - "Median days to first response" skips applications that were added or imported with a response already recorded, since the real response date isn't known.
 - Changing the status of several applications at once keeps each one's interview rounds unless you enter a number.
+- The search box on Applications keeps a space you just typed, so "acme corp" no longer turns into "acmecorp" after a pause.
+- A mistyped year no longer makes the Metrics page load a huge chart. Very long ranges now show a message instead.
+- Importing a damaged or hand-edited backup, or a CSV with very long cells or numbers, reports what's wrong instead of failing with a server error.
+- A job link in an imported backup that isn't `http` or `https` is moved to the notes as text.
+- Uploading a document again, or restoring a backup that has it, puts the file back if it had gone missing from storage.
+- `GET /api/health` answers 503 when the database isn't working, so the container is marked unhealthy.
+- Browsers check for a new version of the page after an upgrade, and keep the app's script and style files cached.
 
 ## [1.0.5] - 2026-12-23
 

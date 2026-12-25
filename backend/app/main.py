@@ -4,10 +4,12 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 
 from app import auth, scheduler
 from app.clock import Clock, utc_now
@@ -117,6 +119,15 @@ def create_app(
     return app
 
 
+class _HashedAssets(StaticFiles):
+    """Vite puts a content hash in these filenames, so a given URL never changes."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def _mount_spa(app: FastAPI, static_dir: Path) -> None:
     """Serve the built frontend, falling back to index.html for client-side routes."""
     index = static_dir / "index.html"
@@ -126,8 +137,11 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
 
     assets = static_dir / "assets"
     if assets.is_dir():
-        app.mount("/assets", StaticFiles(directory=assets), name="assets")
+        app.mount("/assets", _HashedAssets(directory=assets), name="assets")
     root = static_dir.resolve()
+    # Without this a browser may reuse an old index.html after an upgrade, and that page asks
+    # for asset files that no longer exist.
+    revalidate = {"Cache-Control": "no-cache"}
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
@@ -135,8 +149,8 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
             raise HTTPException(status_code=404)
         candidate = (root / path).resolve()
         if path and candidate.is_relative_to(root) and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(index)
+            return FileResponse(candidate, headers=revalidate)
+        return FileResponse(index, headers=revalidate)
 
 
 app = create_app()

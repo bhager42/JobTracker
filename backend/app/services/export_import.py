@@ -14,17 +14,17 @@ import csv
 import io
 import uuid
 import zipfile
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import IO, Annotated, Literal
+from typing import IO, Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.enums import DocumentKind, EmploymentType, HistorySource, Source, Status, WorkMode
 from app.models import Application, Document, StatusHistory
-from app.schemas import AutoCloseSettings
+from app.schemas import AutoCloseSettings, check_url
 from app.services import app_settings, storage
 
 FORMAT = "jobtracker-export"
@@ -45,16 +45,29 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _to_utc(value: datetime) -> datetime:
+    try:
+        return value.astimezone(UTC)
+    except OverflowError as exc:  # within a day of year 1 or 9999
+        raise ValueError("date out of range") from exc
+
+
+# What the database can hold. Not the stricter limits of the forms: this also checks exports,
+# which must work for whatever is already stored.
+Timestamp = Annotated[AwareDatetime, AfterValidator(_to_utc)]
+DbInt = Annotated[int, Field(ge=-(2**63), le=2**63 - 1)]
+
+
 class HistoryRecord(_Strict):
     from_status: Status | None
     to_status: Status
-    changed_at: datetime
+    changed_at: Timestamp
     source: HistorySource
     note: str | None = None
 
 
 class DocumentRecord(_Strict):
-    id: int
+    id: DbInt
     kind: DocumentKind
     # Older versions could take a name this long from an upload's filename. Validating those
     # against the current 200 would make every export fail.
@@ -62,37 +75,37 @@ class DocumentRecord(_Strict):
     original_filename: Annotated[str, Field(min_length=1, max_length=255)]
     stored_filename: Annotated[str, Field(pattern=r"^[0-9a-f]{32}\.[a-z]{2,4}$")]
     mime_type: str
-    size_bytes: int
+    size_bytes: DbInt
     sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-    uploaded_at: datetime
+    uploaded_at: Timestamp
 
 
 class ApplicationRecord(_Strict):
-    id: int
+    id: DbInt
     company: Annotated[str, Field(min_length=1, max_length=200)]
     job_title: Annotated[str, Field(min_length=1, max_length=200)]
     job_url: str | None
     location: str | None
     work_mode: WorkMode | None
     employment_type: EmploymentType | None
-    salary_min: int | None
-    salary_max: int | None
+    salary_min: DbInt | None
+    salary_max: DbInt | None
     salary_currency: str | None
     # Added in 0.1.2; optional so earlier backups still import.
-    salary_expectation: int | None = None
+    salary_expectation: DbInt | None = None
     source: Source | None
     contact_name: str | None
     contact_email: str | None
     date_applied: date | None
     status: Status
-    status_changed_at: datetime
-    interview_rounds: int
+    status_changed_at: Timestamp
+    interview_rounds: DbInt
     auto_close_exempt: bool
     notes: str | None
     job_description: str | None
     archived: bool
-    created_at: datetime
-    updated_at: datetime
+    created_at: Timestamp
+    updated_at: Timestamp
     document_ids: list[int]
     history: list[HistoryRecord]
 
@@ -252,7 +265,10 @@ def read_bundle(
             raise ImportFailed(f"No {JSON_NAME} in the ZIP; is it a JobTracker export?") from exc
         if info.file_size > max_bytes:
             raise ImportFailed(f"{JSON_NAME} is too large")
-        raw = zf.read(info)
+        try:
+            raw = zf.read(info)
+        except storage.BAD_ZIP_ERRORS as exc:
+            raise ImportFailed("That ZIP file is damaged") from exc
         for member in zf.infolist():
             if member.filename.startswith(DOCS_DIR) and member.file_size > max_file_bytes:
                 raise ImportFailed(f"{member.filename} is larger than MAX_UPLOAD_MB allows")
@@ -289,6 +305,7 @@ def import_bundle(
         )
         for record in bundle.applications:
             fields = record.model_dump(include=set(APP_FIELDS))
+            _drop_unsafe_link(fields)
             if not empty:
                 del fields["id"]
             app = Application(**fields)
@@ -313,6 +330,19 @@ def import_bundle(
         documents_reused=reused,
         documents_missing=missing,
     )
+
+
+def _drop_unsafe_link(fields: dict[str, Any]) -> None:
+    """Forms only take http(s) job links, so a `javascript:` one can only come from an edited
+    file. Moves it to the notes as plain text rather than refusing the whole restore."""
+    url = fields["job_url"]
+    if url is None:
+        return
+    try:
+        check_url(url)
+    except ValueError:
+        fields["job_url"] = None
+        fields["notes"] = "\n\n".join(filter(None, [fields["notes"], f"Job link: `{url}`"]))
 
 
 def _check_references(bundle: ExportBundle) -> None:
@@ -345,26 +375,37 @@ def _import_documents(
         existing = session.scalars(
             select(Document).where(Document.sha256 == record.sha256).limit(1)
         ).first()
+        member = DOCS_DIR + record.stored_filename
+        in_zip = zf is not None and member in zf.namelist()
         if existing is not None:
             mapping[record.id] = existing.id
             reused += 1
-            continue
-        member = DOCS_DIR + record.stored_filename
-        if zf is None or member not in zf.namelist():
+            has_file = storage.stored_path(uploads_dir, existing.stored_filename).is_file()
+            if has_file or not in_zip:
+                continue
+            # The library entry lost its file, and the backup has it: put it back below.
+        if zf is None or not in_zip:
             missing += 1
             continue
-        with zf.open(member) as src:
-            staged = storage.stage_upload(
-                src,  # type: ignore[arg-type]
-                storage.clean_filename(record.original_filename),
-                uploads_dir,
-                max_file_bytes,
-            )
+        try:
+            with zf.open(member) as src:
+                staged = storage.stage_upload(
+                    src,  # type: ignore[arg-type]
+                    storage.clean_filename(record.original_filename),
+                    uploads_dir,
+                    max_file_bytes,
+                )
+        except storage.BAD_ZIP_ERRORS as exc:
+            raise ImportFailed(f"{record.original_filename} is damaged in the ZIP") from exc
         if staged.sha256 != record.sha256:
             staged.discard()
             raise ImportFailed(f"{record.original_filename} doesn't match its checksum")
-        stored_name = staged.keep(uploads_dir, preferred=record.stored_filename)
+        preferred = existing.stored_filename if existing else record.stored_filename
+        stored_name = staged.keep(uploads_dir, preferred=preferred)
         kept_files.append(stored_name)
+        if existing is not None:
+            existing.stored_filename = stored_name
+            continue
         doc = Document(
             **({"id": record.id} if empty else {}),
             kind=record.kind,

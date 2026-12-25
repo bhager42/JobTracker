@@ -2391,6 +2391,15 @@ export interface operations {
           'application/json': components['schemas']['HealthOut']
         }
       }
+      /** @description The database isn't working */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HealthOut']
+        }
+      }
     }
   }
   import_export_api_import_post: {

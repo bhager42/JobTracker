@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 
 import { useAuthStatus, useLogout } from '@/api/auth'
-import { useHealth } from '@/api/client'
+import { ApiError, useHealth } from '@/api/client'
 import {
   Sidebar,
   SidebarContent,
@@ -86,15 +86,22 @@ export function AppSidebar() {
 }
 
 function ApiStatus() {
-  const { data, isError, isPending } = useHealth()
+  const { data, error, isError, isPending } = useHealth()
   const ok = data?.status === 'ok'
-  const label = isPending ? 'Connecting…' : isError ? 'API unreachable' : `v${data.version}`
+  const dbDown = error instanceof ApiError && error.status === 503
+  const label = isPending
+    ? 'Connecting…'
+    : dbDown
+      ? 'Database error'
+      : isError
+        ? 'API unreachable'
+        : `v${data.version}`
   return (
     <div className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:justify-center">
       <span
         className={cn(
           'size-2 shrink-0 rounded-full',
-          isPending ? 'bg-muted-foreground/40' : ok ? 'bg-emerald-500' : 'bg-red-500',
+          isPending ? 'bg-muted-foreground/40' : ok && !isError ? 'bg-emerald-500' : 'bg-red-500',
         )}
         aria-hidden
       />

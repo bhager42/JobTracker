@@ -12,6 +12,7 @@ import re
 import unicodedata
 import uuid
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -19,6 +20,10 @@ from urllib.parse import quote
 
 CHUNK = 64 * 1024
 TEMP_PREFIX = ".tmp-"
+
+# What zipfile raises while reading a damaged member, or (RuntimeError) an encrypted one or one
+# with an unknown compression method.
+BAD_ZIP_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError)
 
 
 @dataclass(frozen=True)
@@ -161,7 +166,7 @@ def _detect_zip(path: Path) -> str | None:
                     return "odt"
             if "[Content_Types].xml" in names and "word/document.xml" in names:
                 return "docx"
-    except zipfile.BadZipFile:
+    except BAD_ZIP_ERRORS:
         return None
     return None
 

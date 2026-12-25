@@ -317,3 +317,32 @@ def test_median_ignores_responses_that_predate_the_entry(
     body = get(client, "summary")
     assert body["median_days_to_first_response"] == 4
     assert body["responded"] == 3
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"from": "0002-03-10", "to": "2026-03-10", "granularity": "week"},
+        {"from": "2026-03-10", "to": "9999-12-31", "granularity": "year"},
+        {"from": "9999-01-01", "to": "9999-12-31", "granularity": "month"},
+    ],
+)
+def test_timeseries_refuses_huge_ranges(client: TestClient, params: dict[str, str]) -> None:
+    create(client)
+    res = client.get("/api/metrics/timeseries", params=params)
+    assert res.status_code == 422
+    assert "too long to chart" in res.json()["detail"]
+
+
+def test_timeseries_points_at_a_mistyped_application_date(client: TestClient) -> None:
+    create(client, date_applied="0202-03-10")
+    create(client, date_applied="2026-03-10")
+    res = client.get("/api/metrics/timeseries", params={"granularity": "month"})
+    assert res.status_code == 422
+    assert res.json()["detail"].startswith("0202-03-01 to 2026-03-01 is too long to chart")
+
+
+def test_timeseries_allows_long_but_real_ranges(client: TestClient) -> None:
+    create(client)
+    labels = buckets(client, "week", **{"from": "2000-01-01", "to": "2026-03-10"})
+    assert len(labels) > 1300

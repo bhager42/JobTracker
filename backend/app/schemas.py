@@ -45,7 +45,7 @@ def _blank_to_none(value: object) -> object:
     return value
 
 
-def _check_url(value: str) -> str:
+def check_url(value: str) -> str:
     parts = urlsplit(value)
     if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
         raise ValueError("must be an http:// or https:// URL")
@@ -72,7 +72,7 @@ RequiredText = Annotated[str, _text(200)]
 _Blank = BeforeValidator(_blank_to_none)
 OptionalText = Annotated[Annotated[str, _text(200)] | None, _Blank]
 LongText = Annotated[Annotated[str, _text(200_000)] | None, _Blank]
-Url = Annotated[Annotated[str, _text(2048), AfterValidator(_check_url)] | None, _Blank]
+Url = Annotated[Annotated[str, _text(2048), AfterValidator(check_url)] | None, _Blank]
 Email = Annotated[Annotated[str, _text(320), AfterValidator(_check_email)] | None, _Blank]
 Currency = Annotated[
     Annotated[

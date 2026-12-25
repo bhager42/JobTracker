@@ -364,3 +364,15 @@ def test_startup_removes_stale_temp_files(tmp_path: Path) -> None:
     with api_client(create_app(settings)):
         pass
     assert stored_files(settings) == []
+
+
+def test_uploading_again_restores_a_missing_file(client: TestClient, settings: Settings) -> None:
+    doc = upload(client, "cv.pdf", PDF, display_name="CV").json()
+    [name] = stored_files(settings)
+    (settings.uploads_dir / name).unlink()
+    assert client.get(f"/api/documents/{doc['id']}/file").status_code == 404
+    again = upload(client, "cv.pdf", PDF)
+    assert again.status_code == 200
+    assert again.json()["id"] == doc["id"]
+    assert client.get(f"/api/documents/{doc['id']}/file").content == PDF
+    assert stored_files(settings) == [name]

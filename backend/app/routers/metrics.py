@@ -83,7 +83,10 @@ def get_timeseries(
     f: FilterDep,
     granularity: Literal["week", "month", "year"] = "month",
 ) -> MetricsTimeseries:
-    buckets = metrics.timeseries(session, f, granularity)
+    try:
+        buckets = metrics.timeseries(session, f, granularity)
+    except metrics.RangeTooLong as exc:
+        raise HTTPException(422, str(exc)) from exc
     return MetricsTimeseries(
         granularity=granularity,
         buckets=[
