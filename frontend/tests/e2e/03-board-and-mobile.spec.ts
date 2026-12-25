@@ -82,3 +82,34 @@ test('Undo after a board move leaves no trace in the history', async ({ page, re
     headers: { 'X-Requested-With': 'jobtracker' },
   })
 })
+
+test('Back and closing the tab ask before dropping unsaved edits', async ({ page, request }) => {
+  const created = await (
+    await request.post('/api/applications', {
+      headers: { 'X-Requested-With': 'jobtracker' },
+      data: { company: 'Half Edited Co', job_title: 'Engineer' },
+    })
+  ).json()
+  await page.goto('/applications')
+  await page.getByRole('link', { name: 'Half Edited Co' }).click()
+  await page.getByLabel('Location').fill('Chicago')
+  await page.goBack()
+  const dialog = page.getByRole('alertdialog', { name: 'Leave without saving?' })
+  await dialog.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByLabel('Location')).toHaveValue('Chicago')
+  await expect(page).toHaveURL(`/applications/${created.id}`)
+
+  // Closing the tab gets the browser's own prompt; dismissing it stays on the page.
+  const prompt = page.waitForEvent('dialog')
+  await page.close({ runBeforeUnload: true })
+  const closing = await prompt
+  expect(closing.type()).toBe('beforeunload')
+  await closing.dismiss()
+
+  await page.goBack()
+  await dialog.getByRole('button', { name: 'Leave without saving' }).click()
+  await expect(page).toHaveURL(/\/applications(\?|$)/)
+  await request.delete(`/api/applications/${created.id}`, {
+    headers: { 'X-Requested-With': 'jobtracker' },
+  })
+})

@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Select, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.clock import local_date
-from app.enums import HistorySource, Source, Status, WorkMode
+from app.enums import STATUSES_IN_ORDER, HistorySource, Source, Status, WorkMode
 from app.models import Application, StatusHistory
 from app.schemas import ApplicationCreate, ApplicationUpdate, check_salary_range
 from app.services.documents import set_application_documents
@@ -158,7 +158,8 @@ SORT_COLUMNS: dict[str, ColumnElement[object]] = {
     "company": func.lower(Application.company),
     "job_title": func.lower(Application.job_title),
     "date_applied": Application.date_applied,  # type: ignore[dict-item]
-    "status": Application.status,  # type: ignore[dict-item]
+    # Pipeline order, not alphabetical.
+    "status": case({s: i for i, s in enumerate(STATUSES_IN_ORDER)}, value=Application.status),
     "status_changed_at": Application.status_changed_at,  # type: ignore[dict-item]
     "created_at": Application.created_at,  # type: ignore[dict-item]
     "updated_at": Application.updated_at,  # type: ignore[dict-item]

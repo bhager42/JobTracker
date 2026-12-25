@@ -6,6 +6,15 @@ No release so far needs a manual upgrade step. Database migrations run automatic
 
 ## [Unreleased]
 
+### Added
+- Leaving an application with unsaved edits, or closing the tab, now asks first.
+
+### Changed
+- Sorting applications by status follows the pipeline, from Saved to Position Closed, instead of the alphabet.
+
+### Fixed
+- CSV import errors give the right line number when the file has blank lines or notes that span several lines.
+
 ## [1.0.6] - 2026-12-25
 
 ### Fixed
